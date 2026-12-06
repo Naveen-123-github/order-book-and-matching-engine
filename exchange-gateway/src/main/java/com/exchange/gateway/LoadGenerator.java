@@ -18,7 +18,7 @@ import java.util.concurrent.locks.LockSupport;
  * omission in docs/phase-2). Each connection has a sender thread (paced) and a receiver thread.
  *
  * <pre>
- * java -cp ... com.exchange.gateway.LoadGenerator --host=localhost --port=9001 --connections=4 --rate=50000 --seconds=10
+ * java -cp ... com.exchange.gateway.LoadGenerator --host=localhost --port=9001 --connections=4 --rate=50000 --seconds=10 [--mid=10000]
  * </pre>
  */
 public final class LoadGenerator {
@@ -32,7 +32,8 @@ public final class LoadGenerator {
         int seconds = Integer.parseInt(GatewayMain.arg(args, "seconds", "10"));
         int warmup = Integer.parseInt(GatewayMain.arg(args, "warmup", "3"));
         long firstAccount = Long.parseLong(GatewayMain.arg(args, "first-account", "1"));
-        Result r = run(host, port, connections, rate, seconds, warmup, firstAccount);
+        long mid = Long.parseLong(GatewayMain.arg(args, "mid", "10000"));
+        Result r = run(host, port, connections, rate, seconds, warmup, firstAccount, mid);
         System.out.println(r);
     }
 
@@ -51,9 +52,15 @@ public final class LoadGenerator {
 
     public static Result run(String host, int port, int connections, int rate, int seconds, int warmupSeconds,
                              long firstAccount) throws Exception {
+        return run(host, port, connections, rate, seconds, warmupSeconds, firstAccount, 10_000);
+    }
+
+    /** @param mid starting mid price in ticks; prices wander around it (keep it inside the symbols' price band) */
+    public static Result run(String host, int port, int connections, int rate, int seconds, int warmupSeconds,
+                             long firstAccount, long mid) throws Exception {
         List<Conn> conns = new ArrayList<>();
         for (int i = 0; i < connections; i++) {
-            conns.add(new Conn(host, port, firstAccount + i, i, (long) connections * 1_000_000_000L / rate));
+            conns.add(new Conn(host, port, firstAccount + i, i, (long) connections * 1_000_000_000L / rate, mid));
         }
         CountDownLatch done = new CountDownLatch(connections);
         long start = System.nanoTime() + 50_000_000L;
@@ -88,12 +95,14 @@ public final class LoadGenerator {
         volatile long measureFrom;
         long sentMeasured;
         volatile boolean closing;
+        final long mid;
 
-        Conn(String host, int port, long account, int index, long interval) throws Exception {
+        Conn(String host, int port, long account, int index, long interval, long mid) throws Exception {
             this.client = new GatewayClient(host, port);
             if (!client.login(account)) throw new IllegalStateException("login refused for account " + account);
             this.interval = interval;
             this.index = index;
+            this.mid = mid;
             histogram.setAutoResize(true);
         }
 
@@ -116,7 +125,7 @@ public final class LoadGenerator {
         }
 
         private void send(long start, long measureFrom, long end) throws Exception {
-            OrderFlowGenerator gen = new OrderFlowGenerator(100 + index, 4, 10_000, 1, 1);
+            OrderFlowGenerator gen = new OrderFlowGenerator(100 + index, 4, mid, 1, 1);
             Command c = new Command();
             long next = start;
             long clientOrderId = 0;

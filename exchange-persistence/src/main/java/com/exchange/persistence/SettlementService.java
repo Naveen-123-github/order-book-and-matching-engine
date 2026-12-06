@@ -78,6 +78,9 @@ public final class SettlementService {
                 net.computeIfAbsent(leg.accountId() + "|" + leg.asset(), k -> new long[1])[0] += leg.amount();
             }
         }
+        // A batch made only of self-trades (same account on both sides) nets to nothing: no rows to touch, and an
+        // INSERT with an empty VALUES list would be a syntax error.
+        if (net.isEmpty()) return;
         StringBuilder sql = new StringBuilder("INSERT INTO balances (account_id, asset_code, amount, version) VALUES ");
         int i = 0;
         for (int k = 0; k < net.size(); k++) sql.append(k == 0 ? "" : ",").append("(?, ?, ?, 1)");

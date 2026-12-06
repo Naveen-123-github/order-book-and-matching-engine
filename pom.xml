@@ -14,6 +14,7 @@
         <module>exchange-core</module>
         <module>exchange-persistence</module>
         <module>exchange-gateway</module>
+        <module>exchange-app</module>
         <module>exchange-bench</module>
     </modules>
 

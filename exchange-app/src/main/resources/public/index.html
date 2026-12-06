@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exchange dashboard</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#d7dae0; --muted:#8a90a0; --buy:#2fbf71; --sell:#e5534b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:24px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .stat { color:var(--muted); } .stat b { color:var(--text); font-weight:600; }
+  #conn { margin-left:auto; } .up { color:var(--buy); } .down { color:var(--sell); }
+  main { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:12px; padding:12px 20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px; }
+  .card h2 { font-size:14px; margin:0 0 8px; display:flex; justify-content:space-between; }
+  .card h2 span { color:var(--muted); font-weight:400; }
+  table { width:100%; border-collapse:collapse; } td, th { padding:1px 4px; text-align:right; }
+  th { color:var(--muted); font-weight:400; }
+  .bid { color:var(--buy); } .ask { color:var(--sell); }
+  .bar { position:relative; } .bar i { position:absolute; right:0; top:1px; bottom:1px; opacity:.15; }
+  .bid .bar i { background:var(--buy); } .ask .bar i { background:var(--sell); }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  form { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:0 20px 20px; }
+  input, select, button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font:inherit; }
+  button { cursor:pointer; } #result { color:var(--muted); white-space:pre-wrap; padding:0 20px 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Exchange</h1>
+  <div class="stat">sequence <b id="seq">-</b></div>
+  <div class="stat">trades <b id="trades">-</b></div>
+  <div class="stat">cmds/fsync <b id="batch">-</b></div>
+  <div class="stat">MySQL lag <b id="lag">-</b></div>
+  <div class="stat">settled <b id="settled">-</b></div>
+  <div class="stat">TCP sessions <b id="sessions">-</b></div>
+  <div id="conn" class="down">disconnected</div>
+</header>
+<main id="books"></main>
+<form id="order">
+  <select name="accountId" id="account"></select>
+  <select name="symbol" id="symbol"></select>
+  <select name="side"><option>BUY</option><option>SELL</option></select>
+  <select name="type"><option>LIMIT</option><option>MARKET</option><option>IOC</option><option>FOK</option></select>
+  <input name="price" type="number" placeholder="price (paise)" value="100000">
+  <input name="quantity" type="number" placeholder="qty" value="10">
+  <button>Submit order</button>
+</form>
+<div id="result"></div>
+<script>
+const fmt = n => n == null ? '-' : Number(n).toLocaleString();
+const rupees = p => (p / 100).toFixed(2);
+const $ = id => document.getElementById(id);
+
+for (let a = 1; a <= 20; a++) $('account').add(new Option('account ' + a, a));
+fetch('/api/symbols').then(r => r.json()).then(list => list.forEach(s => $('symbol').add(new Option(s.symbol, s.symbol))));
+
+function levels(rows, cls, max) {
+  return rows.map(l => `<tr class="${cls}"><td class="bar"><i style="width:${100 * l.quantity / max}%"></i>${rupees(l.price)}</td>`
+    + `<td>${fmt(l.quantity)}</td><td>${l.orders}</td></tr>`).join('');
+}
+
+function render(market) {
+  const html = Object.values(market).map(s => {
+    const max = Math.max(1, ...s.bids.map(l => l.quantity), ...s.asks.map(l => l.quantity));
+    const tape = s.trades.slice(0, 10).map(t =>
+      `<tr class="${t.aggressor === 'BUY' ? 'bid' : 'ask'}"><td>${rupees(t.price)}</td><td>${fmt(t.quantity)}</td><td>#${t.tradeId}</td></tr>`).join('');
+    return `<section class="card"><h2>${s.symbol}<span>last ${s.lastPrice ? rupees(s.lastPrice) : '-'} · vol ${fmt(s.volume)}</span></h2>
+      <div class="cols">
+        <table><tr><th>bid</th><th>qty</th><th>#</th></tr>${levels(s.bids, 'bid', max)}</table>
+        <table><tr><th>ask</th><th>qty</th><th>#</th></tr>${levels(s.asks, 'ask', max)}</table>
+      </div>
+      <table style="margin-top:8px"><tr><th>trade</th><th>qty</th><th>id</th></tr>${tape}</table></section>`;
+  }).join('');
+  $('books').innerHTML = html;
+}
+
+function stats(s) {
+  $('seq').textContent = fmt(s.engineSequence);
+  $('trades').textContent = fmt(s.trades);
+  $('batch').textContent = s.commandsPerCommit;
+  $('sessions').textContent = s.gatewayConnections;
+  $('lag').textContent = s.dbPersistedSequence == null ? 'off' : fmt(Math.max(0, s.engineSequence - s.dbPersistedSequence));
+  $('settled').textContent = s.settledTrades == null ? 'off' : fmt(s.settledTrades);
+}
+
+function connect() {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/market');
+  ws.onopen = () => { $('conn').textContent = 'live'; $('conn').className = 'up'; };
+  ws.onclose = () => { $('conn').textContent = 'disconnected'; $('conn').className = 'down'; setTimeout(connect, 1000); };
+  ws.onmessage = m => {
+    const msg = JSON.parse(m.data);
+    if (msg.market) { render(msg.market); stats(msg.stats); } else render(msg);
+  };
+}
+connect();
+fetch('/api/stats').then(r => r.json()).then(stats);
+
+$('order').onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const body = { accountId: +f.accountId, symbol: f.symbol, side: f.side, type: f.type,
+                 price: f.type === 'MARKET' ? null : +f.price, quantity: +f.quantity };
+  const r = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  $('result').textContent = r.status + ' ' + JSON.stringify(await r.json(), null, 1);
+};
+</script>
+</body>
+</html>

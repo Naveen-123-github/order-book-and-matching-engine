@@ -77,7 +77,8 @@ class PersistenceIntegrationTest {
 
         assertEquals(engine.lastTradeId(), count("SELECT COUNT(*) FROM trades"));
         assertTrue(engine.lastTradeId() > 1_000, "the flow should produce plenty of trades");
-        assertEquals(n, count("SELECT engine_seq FROM persistence_watermark"));
+        // the watermark trails by one command: the last one might have been cut by a batch boundary
+        assertEquals(n - 1, count("SELECT engine_seq FROM persistence_watermark"));
         assertEquals(0, persister.deadLetters());
         assertOrdersMatchEngine(engine);
         List<String> problems = new ReconciliationService(db.dataSource()).run();
@@ -99,6 +100,49 @@ class PersistenceIntegrationTest {
         }
         assertEquals(0, settlement.settleNextBatch(500), "nothing new to settle");
         assertEquals(before, fingerprint());
+        assertTrue(new ReconciliationService(db.dataSource()).run().isEmpty());
+    }
+
+    /**
+     * Regression for a bug found by killing the app under load: a write batch ended between the TRADE events of
+     * one aggressive order, the watermark claimed that order's sequence, and recovery (which skips sequences at
+     * or below the watermark) never re-sent the remaining trades.
+     */
+    @Test
+    void aBatchThatCutsACommandInHalfDoesNotLoseItsTailOnRecovery() throws Exception {
+        List<PersistedEvent> events = new ArrayList<>();
+        MatchingEngine engine = new MatchingEngine(SYMBOLS, 1 << 10, ExecutionListener.NO_OP);
+        try (ExchangeCore core = new ExchangeCore(engine, Journal.NONE, 0, ExchangeCore.Config.defaults())) {
+            core.subscribe((e, s, end) -> events.add(PersistedEvent.of(e))).start();
+            Command c = new Command();
+            // three resting sells at three prices, then one buy that sweeps all three (sequence 4)
+            for (int i = 1; i <= 3; i++) {
+                core.submit(c.newOrder(i, 1, 0, com.exchange.core.domain.Side.SELL,
+                        com.exchange.core.domain.OrderType.LIMIT, 10_000 + i, 10));
+            }
+            core.submit(c.newOrder(4, 2, 0, com.exchange.core.domain.Side.BUY,
+                    com.exchange.core.domain.OrderType.LIMIT, 10_010, 30));
+            core.awaitQuiescent(5_000);
+        }
+        // the crash: only the events up to the first trade of sequence 4 reached MySQL
+        int cut = 0;
+        while (!(events.get(cut).sequence() == 4 && events.get(cut).type() == com.exchange.core.engine.EngineEvent.Type.TRADE)) cut++;
+        try (Connection conn = db.dataSource().getConnection()) {
+            conn.setAutoCommit(false);
+            WriteBehindPersister.apply(conn, events.subList(0, cut + 1));
+            conn.commit();
+        }
+        long watermark = count("SELECT engine_seq FROM persistence_watermark");
+        assertEquals(3, watermark, "sequence 4 is incomplete, so the watermark must not cover it");
+
+        // the restart: recovery re-sends every event after the watermark
+        try (Connection conn = db.dataSource().getConnection()) {
+            conn.setAutoCommit(false);
+            WriteBehindPersister.apply(conn, events.stream().filter(e -> e.sequence() > watermark).toList());
+            conn.commit();
+        }
+        assertEquals(3, count("SELECT COUNT(*) FROM trades"));
+        assertEquals(0, count("SELECT COUNT(*) FROM orders WHERE open_quantity > 0"));
         assertTrue(new ReconciliationService(db.dataSource()).run().isEmpty());
     }
 

@@ -41,6 +41,13 @@ public final class LedgerService {
         }));
     }
 
+    /** Like {@link #deposit} but returns quietly if this idempotency key was already used (safe on every start). */
+    public boolean depositIfAbsent(long accountId, String asset, long amount, String idempotencyKey) throws SQLException {
+        return Retry.withRetry(5, () -> Jdbc.inTransaction(ds, Connection.TRANSACTION_READ_COMMITTED, c ->
+                post(c, "DEPOSIT", idempotencyKey, null,
+                        List.of(new Leg(0, asset, -amount), new Leg(accountId, asset, amount)))));
+    }
+
     /**
      * Write a balanced transaction inside the caller's transaction.
      *

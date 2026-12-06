@@ -47,6 +47,7 @@ public final class WriteBehindPersister implements EventHandler<EngineEvent>, Au
     private final Thread writer;
     private volatile boolean running = true;
     private final AtomicLong persistedSequence = new AtomicLong();
+    private final AtomicLong durableWatermark = new AtomicLong();
     private final AtomicLong eventsWritten = new AtomicLong();
     private final AtomicLong batchesWritten = new AtomicLong();
     private final AtomicLong deadLetters = new AtomicLong();
@@ -102,6 +103,7 @@ public final class WriteBehindPersister implements EventHandler<EngineEvent>, Au
             eventsWritten.addAndGet(batch.size());
             batchesWritten.incrementAndGet();
             persistedSequence.set(batch.get(batch.size() - 1).sequence());
+            durableWatermark.set(batch.get(batch.size() - 1).sequence() - 1);
         } catch (SQLException e) {
             if (Retry.isRetryable(e)) throw e;
             // isolate the poison event(s)
@@ -118,6 +120,7 @@ public final class WriteBehindPersister implements EventHandler<EngineEvent>, Au
             }
             batchesWritten.incrementAndGet();
             persistedSequence.set(batch.get(batch.size() - 1).sequence());
+            durableWatermark.set(batch.get(batch.size() - 1).sequence() - 1);
         }
     }
 
@@ -270,9 +273,14 @@ public final class WriteBehindPersister implements EventHandler<EngineEvent>, Au
             if (upds > 0) upd.executeBatch();
         }
 
+        // The watermark promises "every command up to here is fully stored"; recovery skips replaying those.
+        // A batch can end in the middle of a command (one aggressive order = ACCEPTED + several TRADEs, and the
+        // queue drain may cut between them), so the last command in the batch may be incomplete: record the one
+        // before it. Recovery then re-sends that command, which is harmless because every write is idempotent.
+        // (Found by a kill -9 test: recording maxSeq lost the tail of one multi-fill order.)
         try (PreparedStatement wm = c.prepareStatement(
                 "UPDATE persistence_watermark SET engine_seq = GREATEST(engine_seq, ?) WHERE id = 1")) {
-            wm.setLong(1, maxSeq);
+            wm.setLong(1, maxSeq - 1);
             wm.executeUpdate();
         }
     }
@@ -304,6 +312,11 @@ public final class WriteBehindPersister implements EventHandler<EngineEvent>, Au
 
     public long persistedSequence() {
         return persistedSequence.get();
+    }
+
+    /** Every command up to this sequence is committed in MySQL (what persistence_watermark holds). */
+    public long durableWatermark() {
+        return durableWatermark.get();
     }
 
     public long eventsWritten() {

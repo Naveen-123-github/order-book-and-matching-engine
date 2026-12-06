@@ -101,6 +101,15 @@ public final class SnapshotStore {
 
     /** Durably store serialized bytes. Safe to run on a background thread. */
     public Path write(long sequence, byte[] data) throws IOException {
+        return write(sequence, data, Long.MAX_VALUE);
+    }
+
+    /**
+     * @param consumerSequence how far the slowest downstream consumer of the event stream (e.g. MySQL) has got.
+     *                         The newest snapshot at or before it is never pruned: recovery may need it to
+     *                         regenerate the events that consumer has not stored yet.
+     */
+    public Path write(long sequence, byte[] data, long consumerSequence) throws IOException {
         Path finalPath = dir.resolve(String.format("snapshot-%020d.bin", sequence));
         Path tmp = dir.resolve(finalPath.getFileName() + ".tmp");
         try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
@@ -111,14 +120,16 @@ public final class SnapshotStore {
         }
         Files.move(tmp, finalPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         JournalFiles.fsyncDirectory(dir);
-        prune();
+        prune(consumerSequence);
         return finalPath;
     }
 
-    private void prune() throws IOException {
+    private void prune(long consumerSequence) throws IOException {
         List<Snapshot> all = list();
+        Snapshot neededByConsumer = null;
+        for (Snapshot s : all) if (s.sequence() <= consumerSequence) neededByConsumer = s;
         for (int i = 0; i < all.size() - keep; i++) {
-            Files.deleteIfExists(all.get(i).path());
+            if (all.get(i) != neededByConsumer) Files.deleteIfExists(all.get(i).path());
         }
     }
 
@@ -144,8 +155,14 @@ public final class SnapshotStore {
      * @return the snapshot used, or empty if there is none (start from an empty engine)
      */
     public Optional<Snapshot> restoreLatest(MatchingEngine engine) throws IOException {
+        return restoreLatest(engine, Long.MAX_VALUE);
+    }
+
+    /** Like {@link #restoreLatest(MatchingEngine)}, ignoring snapshots taken after {@code maxSequence}. */
+    public Optional<Snapshot> restoreLatest(MatchingEngine engine, long maxSequence) throws IOException {
         List<Snapshot> all = list();
         for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).sequence() > maxSequence) continue;
             byte[] data = Files.readAllBytes(all.get(i).path());
             if (valid(data)) {
                 restore(data, engine);
