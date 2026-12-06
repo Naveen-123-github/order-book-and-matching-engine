@@ -7,6 +7,7 @@ import com.exchange.core.journal.Journal;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.function.Consumer;
 
 /**
  * Runs on the engine thread for every input command. In order:
@@ -27,6 +28,7 @@ public final class EngineProcessor implements EventHandler<Command> {
     private final PaddedSequence committedSequence;
     private long commands;
     private long batches;
+    private Consumer<MatchingEngine> snapshotHandler;
 
     public EngineProcessor(MatchingEngine engine, Journal journal, long lastSequence) {
         this.engine = engine;
@@ -40,8 +42,18 @@ public final class EngineProcessor implements EventHandler<Command> {
         engine.setListener(publisher);
     }
 
+    /** Called on the engine thread at a snapshot point; must only read engine state, quickly. */
+    void setSnapshotHandler(Consumer<MatchingEngine> handler) {
+        this.snapshotHandler = handler;
+    }
+
     @Override
     public void onEvent(Command cmd, long ringSequence, boolean endOfBatch) throws IOException {
+        if (cmd.type == com.exchange.core.domain.CommandType.SNAPSHOT) {
+            commit(); // everything before the snapshot point is durable and published
+            if (snapshotHandler != null) snapshotHandler.accept(engine);
+            return;
+        }
         cmd.sequence = ++lastSequence;
         journal.append(cmd);
         publisher.currentIngressNanos = cmd.ingressNanos;

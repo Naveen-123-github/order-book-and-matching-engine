@@ -129,6 +129,21 @@ public final class ExchangeCore implements AutoCloseable {
         input.publish(seq);
     }
 
+    /**
+     * Ask the engine thread to snapshot after everything submitted so far. The handler runs on the engine
+     * thread; see {@link com.exchange.core.snapshot.SnapshotWriter}.
+     */
+    public void requestSnapshot() {
+        long seq = claim();
+        input.get(seq).snapshot();
+        input.publish(seq);
+    }
+
+    public ExchangeCore onSnapshot(java.util.function.Consumer<MatchingEngine> handler) {
+        processor.setSnapshotHandler(handler);
+        return this;
+    }
+
     /** Copy a prepared command (e.g. from a replay file). */
     public void submit(Command command) {
         long seq = claim();

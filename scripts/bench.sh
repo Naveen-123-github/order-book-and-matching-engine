@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 mvn -q -pl exchange-bench -am package -DskipTests
 JAR=exchange-bench/target/benchmarks.jar
 OUT=bench-results/$(date +%Y%m%d-%H%M%S).txt
-mkdir -p bench-results
+mkdir -p bench-results data
 JMH_OPTS="-wi 5 -i 5 -w 1 -r 2 -f 1"
 [[ "${1:-}" == "quick" ]] && JMH_OPTS="-wi 2 -i 3 -w 1 -r 1 -f 1"
 
@@ -31,6 +31,14 @@ JMH_OPTS="-wi 5 -i 5 -w 1 -r 2 -f 1"
     java -Xms2g -Xmx2g -cp "$JAR" com.exchange.bench.PipelineLatencyHarness --rate=200000 --seconds=10 --wait=$w
   done
 
-  if java -cp "$JAR" com.exchange.bench.PipelineLatencyHarness --help 2>/dev/null | grep -q journal; then :; fi
+  echo "## Raw durability cost of one 55-byte record"
+  java -cp "$JAR" com.exchange.bench.FsyncHarness --dir=data
+
+  echo "## Pipeline with journal (100k cmds/s); fsync-per-command at 20k/s because it cannot keep up"
+  for j in channel-none channel-batch mmap-none mmap-batch; do
+    java -Djournal.dir=data -Xms2g -Xmx2g -cp "$JAR" com.exchange.bench.PipelineLatencyHarness --rate=100000 --seconds=6 --warmup=3 --journal=$j
+  done
+  java -Djournal.dir=data -Xms2g -Xmx2g -cp "$JAR" com.exchange.bench.PipelineLatencyHarness --rate=20000 --seconds=3 --warmup=1 --journal=channel-every_command
+  rm -rf data/journal-bench*
 } 2>&1 | grep -v -E "Picked up|deprecat" | tee "$OUT"
 echo "results written to $OUT"

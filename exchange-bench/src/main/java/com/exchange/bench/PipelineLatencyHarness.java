@@ -43,7 +43,8 @@ public final class PipelineLatencyHarness {
         MatchingEngine engine = new MatchingEngine(symbols, 1 << 20, ExecutionListener.NO_OP);
         Journal journal = JournalFactory.create(journalArg);
 
-        Histogram histogram = new Histogram(60_000_000_000L, 3);
+        Histogram histogram = new Histogram(3); // auto-resizing: an overloaded journal can push latency to minutes
+        histogram.setAutoResize(true);
         boolean[] recording = {false};
         long[] lastSeq = {-1};
         ExchangeCore core = new ExchangeCore(engine, journal, 0,

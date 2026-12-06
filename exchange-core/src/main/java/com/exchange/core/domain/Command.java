@@ -58,6 +58,13 @@ public final class Command {
         return this;
     }
 
+    public Command snapshot() {
+        this.type = CommandType.SNAPSHOT;
+        this.orderId = 0;
+        this.symbolId = -1;
+        return this;
+    }
+
     public Command withSeq(long sequence) {
         this.sequence = sequence;
         return this;
@@ -84,6 +91,7 @@ public final class Command {
             case CANCEL_ORDER -> "CANCEL{seq=" + sequence + ", id=" + orderId + ", sym=" + symbolId + "}";
             case MODIFY_ORDER -> "MODIFY{seq=" + sequence + ", id=" + orderId + ", sym=" + symbolId
                     + ", " + quantity + "@" + price + "}";
+            case SNAPSHOT -> "SNAPSHOT";
         };
     }
 }

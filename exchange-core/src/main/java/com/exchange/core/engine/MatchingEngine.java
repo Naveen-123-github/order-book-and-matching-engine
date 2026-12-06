@@ -23,6 +23,7 @@ public final class MatchingEngine {
     private final OrderPool pool;
     private ExecutionListener listener;
     private long lastSequence;
+    private long maxOrderId;
 
     public MatchingEngine(Collection<SymbolConfig> symbols, int poolSize, ExecutionListener listener) {
         int maxId = symbols.stream().mapToInt(SymbolConfig::symbolId).max().orElse(-1);
@@ -47,7 +48,13 @@ public final class MatchingEngine {
     }
 
     public void onCommand(Command c) {
+        if (c.type == com.exchange.core.domain.CommandType.SNAPSHOT) {
+            return; // handled by EngineProcessor, never reaches the books
+        }
         lastSequence = c.sequence;
+        if (c.type == com.exchange.core.domain.CommandType.NEW_ORDER && c.orderId > maxOrderId) {
+            maxOrderId = c.orderId;
+        }
         OrderBook book = book(c.symbolId);
         if (book == null) {
             listener.onRejected(c.sequence, c.orderId, c.symbolId, RejectReason.UNKNOWN_SYMBOL);
@@ -58,6 +65,7 @@ public final class MatchingEngine {
                     c.quantity, listener);
             case CANCEL_ORDER -> book.cancel(c.sequence, c.orderId, listener);
             case MODIFY_ORDER -> book.modify(c.sequence, c.orderId, c.price, c.quantity, listener);
+            default -> throw new IllegalArgumentException("unexpected " + c.type);
         }
     }
 
@@ -81,10 +89,16 @@ public final class MatchingEngine {
         return tradeIds.last();
     }
 
+    /** Highest order id ever submitted; a restarted gateway continues numbering above it. */
+    public long maxOrderId() {
+        return maxOrderId;
+    }
+
     /** Restore counters from a snapshot. */
-    public void restoreCounters(long lastSequence, long lastTradeId) {
+    public void restoreCounters(long lastSequence, long lastTradeId, long maxOrderId) {
         this.lastSequence = lastSequence;
         this.tradeIds.reset(lastTradeId);
+        this.maxOrderId = maxOrderId;
     }
 
     public OrderPool pool() {
@@ -94,7 +108,8 @@ public final class MatchingEngine {
     /** Canonical dump of every book plus counters. Equal dumps mean equal engine state. */
     public String dump() {
         StringBuilder sb = new StringBuilder();
-        sb.append("seq=").append(lastSequence).append(" lastTrade=").append(tradeIds.last()).append('\n');
+        sb.append("seq=").append(lastSequence).append(" lastTrade=").append(tradeIds.last())
+                .append(" maxOrderId=").append(maxOrderId).append('\n');
         for (OrderBook b : books()) {
             sb.append('#').append(b.config().symbol()).append('\n').append(b.dump());
         }
