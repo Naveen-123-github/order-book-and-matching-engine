@@ -17,6 +17,14 @@
             <artifactId>exchange-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.exchange</groupId>
+            <artifactId>exchange-persistence</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.openjdk.jmh</groupId>
             <artifactId>jmh-core</artifactId>
             <version>${jmh.version}</version>

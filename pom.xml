@@ -12,6 +12,7 @@
 
     <modules>
         <module>exchange-core</module>
+        <module>exchange-persistence</module>
         <module>exchange-bench</module>
     </modules>
 
@@ -92,10 +93,13 @@
                 <artifactId>javalin</artifactId>
                 <version>${javalin.version}</version>
             </dependency>
+            <!-- one version for every Jackson module (Flyway and Javalin both pull Jackson in) -->
             <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>io.prometheus</groupId>
