@@ -13,6 +13,7 @@
     <modules>
         <module>exchange-core</module>
         <module>exchange-persistence</module>
+        <module>exchange-gateway</module>
         <module>exchange-bench</module>
     </modules>
 

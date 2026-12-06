@@ -129,6 +129,40 @@ public final class ExchangeCore implements AutoCloseable {
         input.publish(seq);
     }
 
+    // Non-blocking variants for I/O threads: return false instead of waiting when the input ring is full, so a
+    // network thread can stop reading (and let TCP flow control push back) rather than block every connection.
+
+    public boolean trySubmitNewOrder(long orderId, long accountId, int symbolId, Side side, OrderType type, long price,
+                                     long quantity) {
+        long seq = input.tryClaim();
+        if (seq < 0) return false;
+        Command c = input.get(seq);
+        c.newOrder(orderId, accountId, symbolId, side, type, price, quantity);
+        c.ingressNanos = System.nanoTime();
+        input.publish(seq);
+        return true;
+    }
+
+    public boolean trySubmitCancel(long orderId, int symbolId) {
+        long seq = input.tryClaim();
+        if (seq < 0) return false;
+        Command c = input.get(seq);
+        c.cancel(orderId, symbolId);
+        c.ingressNanos = System.nanoTime();
+        input.publish(seq);
+        return true;
+    }
+
+    public boolean trySubmitModify(long orderId, int symbolId, long newPrice, long newQuantity) {
+        long seq = input.tryClaim();
+        if (seq < 0) return false;
+        Command c = input.get(seq);
+        c.modify(orderId, symbolId, newPrice, newQuantity);
+        c.ingressNanos = System.nanoTime();
+        input.publish(seq);
+        return true;
+    }
+
     /**
      * Ask the engine thread to snapshot after everything submitted so far. The handler runs on the engine
      * thread; see {@link com.exchange.core.snapshot.SnapshotWriter}.

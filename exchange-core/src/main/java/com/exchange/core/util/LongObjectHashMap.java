@@ -143,6 +143,20 @@ public final class LongObjectHashMap<V> {
         size = 0;
     }
 
+    @FunctionalInterface
+    public interface EntryConsumer<V> {
+        void accept(long key, V value);
+    }
+
+    @SuppressWarnings("unchecked")
+    public void forEach(EntryConsumer<? super V> consumer) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] != null) {
+                consumer.accept(keys[i], (V) values[i]);
+            }
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public void forEachValue(Consumer<? super V> consumer) {
         for (Object v : values) {
