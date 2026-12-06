@@ -12,6 +12,7 @@
 
     <modules>
         <module>exchange-core</module>
+        <module>exchange-bench</module>
     </modules>
 
     <properties>
