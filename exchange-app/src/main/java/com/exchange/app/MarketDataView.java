@@ -75,6 +75,7 @@ public final class MarketDataView implements EventHandler<EngineEvent> {
     private final Map<Integer, SymbolState> states = new HashMap<>();
     private final Map<Long, LiveOrder> live = new HashMap<>();
     private volatile Map<String, Snapshot> published = Map.of();
+    private volatile int restingOrders;
     private final int depth;
     private long lastSequence;
 
@@ -150,6 +151,7 @@ public final class MarketDataView implements EventHandler<EngineEvent> {
     }
 
     private void publish() {
+        restingOrders = live.size();
         Map<String, Snapshot> next = new HashMap<>(published);
         boolean any = false;
         for (SymbolState st : states.values()) {
@@ -172,6 +174,11 @@ public final class MarketDataView implements EventHandler<EngineEvent> {
     }
 
     /** Safe from any thread. */
+    /** Orders resting in all books, as of the last published batch. */
+    public int restingOrders() {
+        return restingOrders;
+    }
+
     public Snapshot snapshot(String symbol) {
         return published.get(symbol);
     }

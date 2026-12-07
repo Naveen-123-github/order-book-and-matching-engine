@@ -156,6 +156,7 @@ public final class ExchangeApp implements AutoCloseable {
     private void registerGauges() {
         metrics.gauge("exchange_engine_sequence", "Last committed engine sequence", core::processedSequence)
                 .gauge("exchange_trades_total", "Trades executed (engine trade id)", () -> core.engine().lastTradeId())
+                .gauge("exchange_resting_orders", "Orders resting in all books", marketData::restingOrders)
                 .gauge("exchange_input_queue_depth", "Commands waiting for the engine", core::inputQueueDepth)
                 .gauge("exchange_output_queue_depth", "Events waiting for the dispatcher", core::outputQueueDepth)
                 .gauge("exchange_journal_committed_sequence", "Durable journal sequence", journal::committedSequence)

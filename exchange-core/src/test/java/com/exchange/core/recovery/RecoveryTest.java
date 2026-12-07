@@ -132,4 +132,58 @@ class RecoveryTest {
         assertEquals(n - 1, r.lastSequence());
         assertEquals(direct(cmds, n - 1, ExecutionListener.NO_OP).dump(), r.engine().dump());
     }
+
+    /**
+     * A downstream consumer (MySQL) lags behind: it has stored everything up to 15,000 while snapshots exist at
+     * 20,000+. Events folded into a snapshot can't be re-emitted, so compaction must keep the snapshot at
+     * 10,000 and the journal after it, and recovery must start there to regenerate events 15,001 onwards.
+     * (Found by kill -9 testing of the full app: without this, MySQL silently lost ~86k trades.)
+     */
+    @Test
+    void laggingConsumerHoldsBackCompactionAndRecoveryRegeneratesWhatItMissed() throws Exception {
+        int n = 50_000;
+        long consumer = 15_000;
+        List<Command> cmds = commands(n, 15);
+        Path journalDir = dir.resolve("journal");
+        SnapshotStore store = new SnapshotStore(dir.resolve("snap"), 2);
+        SnapshotWriter snapshots = new SnapshotWriter(store, journalDir, () -> consumer);
+        FileChannelJournal journal = new FileChannelJournal(journalDir, 64 * 1024, SyncPolicy.BATCH, 0);
+        ExchangeCore core = new ExchangeCore(new MatchingEngine(SYMBOLS, 1024, ExecutionListener.NO_OP), journal, 0,
+                new ExchangeCore.Config(1 << 12, 1 << 14, 256, WaitStrategy.YIELDING, WaitStrategy.YIELDING));
+        core.onSnapshot(snapshots).start();
+        for (int i = 0; i < n; i++) {
+            core.submit(cmds.get(i));
+            if ((i + 1) % 10_000 == 0) {
+                core.awaitQuiescent(10_000); // snapshot exactly at 10k, 20k, ...
+                core.requestSnapshot();
+            }
+        }
+        core.awaitQuiescent(60_000);
+        snapshots.close();
+        core.close();
+
+        List<Long> kept = store.list().stream().map(SnapshotStore.Snapshot::sequence).toList();
+        assertEquals(List.of(10_000L, 40_000L, 50_000L), kept, "newest two, plus the one the consumer needs");
+
+        RecordingListener recovered = new RecordingListener();
+        Recovery.Result r = Recovery.recover(SYMBOLS, 1024, store, journalDir, recovered, consumer);
+        assertEquals(10_000, r.snapshotSequence());
+        assertEquals(n, r.lastSequence());
+
+        RecordingListener reference = new RecordingListener();
+        direct(cmds, n, reference);
+        assertEquals(after(reference.events, consumer), after(recovered.events, consumer),
+                "every event the consumer is missing is re-emitted, identically");
+        assertEquals(direct(cmds, n, ExecutionListener.NO_OP).dump(), r.engine().dump());
+
+        // without a lagging consumer the old behaviour stands: start from the newest snapshot
+        assertEquals(50_000, Recovery.recover(SYMBOLS, 1024, store, journalDir, ExecutionListener.NO_OP).snapshotSequence());
+    }
+
+    private static List<String> after(List<String> events, long seq) {
+        return events.stream().filter(e -> {
+            String s = e.substring(e.indexOf("seq=") + 4);
+            return Long.parseLong(s.substring(0, s.indexOf(' '))) > seq;
+        }).toList();
+    }
 }

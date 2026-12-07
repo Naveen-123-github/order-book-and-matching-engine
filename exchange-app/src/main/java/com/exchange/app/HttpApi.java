@@ -171,6 +171,7 @@ final class HttpApi implements AutoCloseable {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("engineSequence", app.core.processedSequence());
         m.put("trades", app.core.engine().lastTradeId());
+        m.put("restingOrders", app.marketData.restingOrders());
         m.put("journalCommitted", app.journal.committedSequence());
         m.put("commandsPerCommit", Math.round(app.core.processor().averageBatchSize() * 10) / 10.0);
         m.put("gatewayConnections", app.gateway.connections());
