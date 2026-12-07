@@ -1,0 +1,458 @@
+{
+  "uid": "exchange",
+  "title": "Exchange",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Commands/s",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(exchange_engine_sequence[1m])"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Trades/s",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(exchange_trades_total[1m])"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Resting orders",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_resting_orders"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "MySQL lag (commands)",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_db_lag_sequences"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "type": "stat",
+      "title": "TCP sessions",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_gateway_connections"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "type": "stat",
+      "title": "Dead letters",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_db_dead_letters_total"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Command latency (ingress to dispatch)",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum(rate(exchange_command_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, sum(rate(exchange_command_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p99"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.999, sum(rate(exchange_command_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p99.9"
+        }
+      ],
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Throughput",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(exchange_engine_sequence[1m])",
+          "legendFormat": "commands/s"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(exchange_trades_total[1m])",
+          "legendFormat": "trades/s"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(exchange_settled_trades_total[1m])",
+          "legendFormat": "settled/s"
+        }
+      ],
+      "id": 8
+    },
+    {
+      "type": "timeseries",
+      "title": "Queues",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_input_queue_depth",
+          "legendFormat": "engine input ring"
+        },
+        {
+          "refId": "B",
+          "expr": "exchange_output_queue_depth",
+          "legendFormat": "output ring"
+        },
+        {
+          "refId": "C",
+          "expr": "exchange_db_queue_depth",
+          "legendFormat": "MySQL write-behind queue"
+        }
+      ],
+      "id": 9
+    },
+    {
+      "type": "timeseries",
+      "title": "Journal group commit",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_journal_commands_per_commit",
+          "legendFormat": "commands per fsync"
+        }
+      ],
+      "id": 10
+    },
+    {
+      "type": "timeseries",
+      "title": "MySQL",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_db_lag_sequences",
+          "legendFormat": "lag (commands)"
+        },
+        {
+          "refId": "B",
+          "expr": "exchange_db_last_batch_microseconds",
+          "legendFormat": "last batch (us)"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(exchange_db_deadlock_retries_total[5m])",
+          "legendFormat": "deadlock retries/s"
+        }
+      ],
+      "id": 11
+    },
+    {
+      "type": "timeseries",
+      "title": "JVM GC pause time per second",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(jvm_gc_collection_seconds_sum[1m])) by (gc)",
+          "legendFormat": "{{gc}}"
+        }
+      ],
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Gateway",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(exchange_gateway_frames_in_total[1m])",
+          "legendFormat": "frames in/s"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(exchange_gateway_frames_out_total[1m])",
+          "legendFormat": "frames out/s"
+        },
+        {
+          "refId": "C",
+          "expr": "exchange_gateway_backpressure_pauses_total",
+          "legendFormat": "backpressure pauses"
+        },
+        {
+          "refId": "D",
+          "expr": "exchange_gateway_slow_consumer_disconnects_total",
+          "legendFormat": "slow consumer drops"
+        }
+      ],
+      "id": 13
+    },
+    {
+      "type": "timeseries",
+      "title": "Snapshots",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "exchange_snapshot_pause_microseconds",
+          "legendFormat": "engine pause (us)"
+        },
+        {
+          "refId": "B",
+          "expr": "exchange_snapshot_sequence",
+          "legendFormat": "snapshot sequence"
+        }
+      ],
+      "id": 14
+    }
+  ]
+}

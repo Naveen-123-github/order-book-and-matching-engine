@@ -1,0 +1,93 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - name: Build and run unit + differential tests (MySQL tests excluded)
+        run: mvn -B verify
+
+  mysql-tests:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: root }
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot" --health-interval=5s --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - name: Create schema and user
+        run: |
+          mysql -h127.0.0.1 -uroot -proot -e "
+            CREATE DATABASE exchange_test; CREATE DATABASE exchange_app;
+            CREATE USER 'exchange'@'%' IDENTIFIED BY 'exchange';
+            GRANT ALL ON exchange_test.* TO 'exchange'@'%'; GRANT ALL ON exchange_app.* TO 'exchange'@'%';
+            GRANT PROCESS ON *.* TO 'exchange'@'%';"
+      - name: Isolation, deadlock, indexing demos and end-to-end persistence tests
+        run: mvn -B -Pmysql-tests verify
+        env: { EXCHANGE_DB_URL: 'jdbc:mysql://127.0.0.1:3306/exchange_test' }
+      - name: Whole-app kill -9 test (MySQL behind the engine at the crash)
+        run: |
+          sudo ln -sf /usr/bin/mysql /usr/local/bin/mysql
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\n' > ~/.my.cnf
+          WORK=$RUNNER_TEMP/app-crash scripts/app-crash-test.sh 2 | tee app-crash.txt
+          grep -q '"ok":true' app-crash.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-crash-test, path: app-crash.txt }
+
+  crash-and-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - name: Engine crash-recovery (kill -9 at random moments, FileChannel and mmap journals)
+        run: |
+          scripts/crash-test.sh 3 channel | tee crash.txt
+          scripts/crash-test.sh 2 mmap | tee -a crash.txt
+      - name: Benchmark smoke run (shared CI runners are noisy - for regressions, not for headline numbers)
+        run: |
+          JAR=exchange-bench/target/benchmarks.jar
+          java -jar $JAR -wi 1 -i 2 -w 1 -r 1 -f 1 OrderBookBenchmark | tee bench.txt
+          java -Xms2g -Xmx2g -cp $JAR com.exchange.bench.BookLatencyHarness --book=ARRAY --pool=262144 | tee -a bench.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: crash-and-bench, path: '*.txt' }
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (multi-stage Maven build)
+        run: docker build -t exchange:ci .
+      - name: Smoke test the full compose stack
+        run: |
+          docker compose up -d --wait mysql
+          docker compose up -d exchange
+          for i in $(seq 90); do curl -sf localhost:8080/api/health && break; sleep 2; done
+          curl -sf -XPOST localhost:8080/api/orders -H 'Content-Type: application/json' \
+            -d '{"accountId":1,"symbol":"INFY","side":"SELL","type":"LIMIT","price":150000,"quantity":10}'
+          curl -sf localhost:8080/metrics | grep exchange_engine_sequence
+          docker compose stop exchange && docker compose logs exchange | grep 'shutting down'
+      - if: always()
+        run: docker compose down -v
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: deploy/aws } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check
+      - run: terraform init -backend=false
+      - run: terraform validate

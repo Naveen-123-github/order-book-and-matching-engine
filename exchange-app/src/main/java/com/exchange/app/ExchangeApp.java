@@ -138,7 +138,7 @@ public final class ExchangeApp implements AutoCloseable {
         gateway.start();
         http = new HttpApi(this).start(config.httpPort());
         System.out.printf("exchange up in %d ms: gateway tcp/%d, http/%d, journal=%s/%s%n",
-                System.currentTimeMillis() - t0, gateway.port(), config.httpPort(), config.journalKind(), config.syncPolicy());
+                System.currentTimeMillis() - t0, gateway.port(), http.port(), config.journalKind(), config.syncPolicy());
         return this;
     }
 

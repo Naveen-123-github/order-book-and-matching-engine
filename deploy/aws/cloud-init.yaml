@@ -1,0 +1,28 @@
+#cloud-config
+# Runs once on first boot: Docker, the data volume, OS tuning, then the compose stack.
+package_update: true
+packages: [docker.io, docker-compose-v2, git, sysstat]
+write_files:
+  - path: /etc/sysctl.d/90-exchange.conf
+    content: |
+      # see deploy/os-tuning.sh for the reasoning behind each setting
+      vm.swappiness = 1
+      net.core.somaxconn = 4096
+      net.ipv4.tcp_max_syn_backlog = 4096
+      net.core.rmem_max = 16777216
+      net.core.wmem_max = 16777216
+      vm.dirty_background_ratio = 5
+      vm.dirty_ratio = 10
+runcmd:
+  - sysctl --system
+  - echo never > /sys/kernel/mm/transparent_hugepage/enabled
+  # the EBS data volume (Nitro exposes it as NVMe): format once, mount at /srv/exchange
+  - |
+    for i in $(seq 60); do DEV=$(lsblk -dpno NAME,SERIAL | awk '/vol/ {print $1}' | tail -1); [ -n "$DEV" ] && [ "$DEV" != "$(findmnt -no SOURCE / | sed 's/p[0-9]*$//')" ] && break; sleep 2; done
+    blkid "$DEV" || mkfs.ext4 -L exchange-data "$DEV"
+    mkdir -p /srv/exchange && echo "LABEL=exchange-data /srv/exchange ext4 defaults,noatime 0 2" >> /etc/fstab && mount -a
+  - mkdir -p /srv/exchange/docker && systemctl stop docker
+  - echo '{"data-root":"/srv/exchange/docker"}' > /etc/docker/daemon.json
+  - systemctl enable --now docker
+  - git clone --branch ${repo_ref} ${repo_url} /opt/exchange
+  - cd /opt/exchange && docker compose up -d --build

@@ -219,6 +219,10 @@ final class HttpApi implements AutoCloseable {
         ctx.status(status).json(Map.of("error", message == null ? status.name() : message));
     }
 
+    int port() {
+        return javalin.port();
+    }
+
     @Override
     public void close() {
         broadcaster.shutdownNow();
