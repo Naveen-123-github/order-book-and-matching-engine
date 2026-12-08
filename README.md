@@ -44,6 +44,9 @@ non-blocking sockets (`Selector`/epoll, partial reads/writes, TCP flow control a
 (version) locking, InnoDB deadlocks and retry, `SKIP LOCKED` job queues, idempotency, write-behind batching,
 indexing with `EXPLAIN` (composite, covering), range partitioning, reconciliation queries, WAL + checkpoints.
 
+**Overview document (PDF):** [docs/Exchange-Project-Document.pdf](docs/Exchange-Project-Document.pdf): what the
+project is, use cases, architecture, tech stack, concepts, results, how to run.
+
 ## Phases (each has a write-up with design choices, alternatives and interview questions)
 1. [Matching engine](docs/phase-1-matching-engine.md) — price-time priority, LIMIT/MARKET/IOC/FOK, cancel/modify
 2. [Concurrency & performance](docs/phase-2-concurrency-and-performance.md) — ring buffers, threading, JMH, GC
