@@ -13,7 +13,7 @@ aws configure                          # your credentials
 scripts/deploy-aws.sh my-key-pair      # ~5 min first boot, then open the printed dashboard URL
 scripts/deploy-aws.sh destroy          # stop paying
 ```
-**Not run from this container** (no AWS account or Terraform here); CI runs `terraform fmt`/`validate`.
+**Not applied to a real AWS account yet**; `terraform fmt -check` and `terraform validate` pass in CI.
 Cost: an always-on c6i.xlarge in ap-south-1 is roughly USD 4–5/day plus the volume; destroy when finished.
 
 ## Why these choices

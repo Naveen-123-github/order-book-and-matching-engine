@@ -53,7 +53,8 @@ the bounded write-behind queue) and 133–358 ms when it is not.
 - `MarketDataViewTest`: the event-built L2 view equals the engine's books (every level) over 100k random commands,
   including a view seeded from a recovered engine.
 - Docker image (runtime stage): starts, recovers, serves; `docker stop` runs the graceful shutdown hook.
-  The multi-stage Maven build could not download dependencies inside this sandbox's Docker; CI builds it.
+  The full multi-stage build and a docker-compose smoke test (MySQL + app, order in, metrics, graceful stop) pass
+  in GitHub Actions (first run: all 5 jobs green).
 
 ## Design decisions and alternatives
 - **Why the HTTP API waits on events instead of reading the books:** the engine is single-writer and lock-free;

@@ -1,5 +1,7 @@
 # Exchange: a low-latency matching engine with MySQL as the system of record (Java 21)
 
+[![ci](https://github.com/Naveen-123-github/order-book-and-matching-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Naveen-123-github/order-book-and-matching-engine/actions/workflows/ci.yml)
+
 A stock exchange core built from first principles: an in-memory price-time-priority matching engine, lock-free
 ring buffers between threads, a hand-written write-ahead journal with crash recovery, MySQL for the ledger and
 settlement, an NIO TCP gateway, a REST/WebSocket API with a live dashboard, Prometheus/Grafana, Docker and CI.
